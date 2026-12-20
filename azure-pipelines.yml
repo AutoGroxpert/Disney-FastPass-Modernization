@@ -1,8 +1,19 @@
-# Disney FastPass VIP - CI for Azure DevOps Pipelines
+# Disney FastPass VIP - CI/CD for Azure DevOps Pipelines
 #
-# Stages: install -> lint -> build -> Playwright smoke tests.
-# Publishes Playwright JUnit results to the ADO "Tests" tab (qTest Pulse picks
-# results up from there) and uploads the HTML report as a pipeline artifact.
+# Stages:
+#   Test    - install -> lint -> build -> Playwright smoke tests (every run).
+#             Publishes Playwright JUnit results to the ADO "Tests" tab (qTest Pulse picks
+#             results up from there), the HTML report, and the built site (`web-dist`).
+#   Deploy  - deploys `web-dist` to the Azure Static Web Apps production environment.
+#             Runs only after Test passes, on `main`, and never for pull requests.
+#   Preview - PR builds only (when enablePrPreview is 'true'): deploys `web-dist` to a
+#             named SWA preview environment `pr<PR number>`.
+#
+# Deployment token
+# ----------------
+# Both deploy stages read the secret variable AZURE_STATIC_WEB_APPS_API_TOKEN. Define it
+# either as a secret pipeline variable (Pipeline > Edit > Variables, "Keep this value
+# secret") or in a variable group linked below (uncomment `- group:`).
 #
 # Agent pool
 # ----------
@@ -13,6 +24,8 @@
 #   2. Install and register an agent on a Linux/Windows/macOS machine in that pool.
 #      The machine needs outbound internet (npm registry, Node and Playwright downloads).
 #   3. Set `agentPoolName` below to the pool name. `vmImage` is then ignored.
+# AzureStaticWebApp@0 only runs on Linux agents, so the deploy stages need a Linux agent
+# (it also needs Docker on self-hosted agents).
 # On a self-hosted Linux agent, `npx playwright install --with-deps` needs sudo for
 # OS packages. If the agent can't sudo, preinstall them once with
 # `sudo npx playwright install-deps chromium` and set `playwrightWithDeps` to 'false'.
@@ -31,11 +44,21 @@ pr:
       - main
 
 variables:
-  agentPoolName: ''            # Self-hosted pool name. Empty = Microsoft-hosted.
-  vmImage: 'ubuntu-latest'     # Microsoft-hosted image when agentPoolName is empty.
-  playwrightWithDeps: 'true'   # Install Playwright's OS dependencies (needs sudo on Linux).
-  nodeVersion: '22.x'
-  CI: 'true'
+  - name: agentPoolName          # Self-hosted pool name. Empty = Microsoft-hosted.
+    value: ''
+  - name: vmImage                # Microsoft-hosted image when agentPoolName is empty.
+    value: 'ubuntu-latest'
+  - name: playwrightWithDeps     # Install Playwright's OS dependencies (needs sudo on Linux).
+    value: 'true'
+  - name: enablePrPreview        # Deploy PR builds to an SWA preview environment.
+    value: 'true'
+  - name: nodeVersion
+    value: '22.x'
+  - name: CI
+    value: 'true'
+  # Uncomment to read AZURE_STATIC_WEB_APPS_API_TOKEN from a variable group instead of
+  # a pipeline variable. The group must exist, or the pipeline fails to start.
+  # - group: fastpass-swa
 
 pool:
   ${{ if eq(variables.agentPoolName, '') }}:
@@ -43,75 +66,118 @@ pool:
   ${{ else }}:
     name: ${{ variables.agentPoolName }}
 
-jobs:
-  - job: build_and_test
-    displayName: Lint, build, and Playwright smoke tests
-    timeoutInMinutes: 30
-    steps:
-      - checkout: self
-        fetchDepth: 1
+stages:
+  - stage: Test
+    displayName: Lint, build, and test
+    jobs:
+      - job: build_and_test
+        displayName: Lint, build, and Playwright smoke tests
+        timeoutInMinutes: 30
+        steps:
+          - checkout: self
+            fetchDepth: 1
 
-      - task: NodeTool@0
-        displayName: Use Node $(nodeVersion)
-        inputs:
-          versionSpec: $(nodeVersion)
+          - task: NodeTool@0
+            displayName: Use Node $(nodeVersion)
+            inputs:
+              versionSpec: $(nodeVersion)
 
-      - script: npm ci
-        displayName: Install dependencies
+          - script: npm ci
+            displayName: Install dependencies
 
-      - script: npm run lint
-        displayName: Lint (oxlint)
+          - script: npm run lint
+            displayName: Lint (oxlint)
 
-      - script: npm run build
-        displayName: Build (tsc + vite)
+          - script: npm run build
+            displayName: Build (tsc + vite)
 
-      - ${{ if eq(variables.playwrightWithDeps, 'true') }}:
-          - script: npx playwright install --with-deps chromium
-            displayName: Install Playwright Chromium + OS deps
-      - ${{ else }}:
-          - script: npx playwright install chromium
-            displayName: Install Playwright Chromium
+          - ${{ if eq(variables.playwrightWithDeps, 'true') }}:
+              - script: npx playwright install --with-deps chromium
+                displayName: Install Playwright Chromium + OS deps
+          - ${{ else }}:
+              - script: npx playwright install chromium
+                displayName: Install Playwright Chromium
 
-      # Marks that the test step started, so the publish steps below only run when
-      # there is something to publish (not when lint or build already failed).
-      # Emitted via node so it works under both bash and cmd agents.
-      - script: node -e "console.log('##vso[task.setvariable variable=E2E_STARTED]true')"
-        displayName: Mark Playwright run started
+          # Marks that the test step started, so the publish steps below only run when
+          # there is something to publish (not when lint or build already failed).
+          # Emitted via node so it works under both bash and cmd agents.
+          - script: node -e "console.log('##vso[task.setvariable variable=E2E_STARTED]true')"
+            displayName: Mark Playwright run started
 
-      # Playwright starts the Vite dev server itself (webServer in playwright.config.ts).
-      - script: npx playwright test
-        displayName: Run Playwright smoke tests
+          # Playwright starts the Vite dev server itself (webServer in playwright.config.ts).
+          - script: npx playwright test
+            displayName: Run Playwright smoke tests
 
-      - task: PublishTestResults@2
-        displayName: Publish JUnit test results
-        condition: and(succeededOrFailed(), eq(variables.E2E_STARTED, 'true'))
-        inputs:
-          testResultsFormat: JUnit
-          testResultsFiles: reports/junit/results.xml
-          testRunTitle: Playwright smoke - $(Build.SourceBranchName)
-          mergeTestResults: true
-          failTaskOnFailedTests: false
+          - task: PublishTestResults@2
+            displayName: Publish JUnit test results
+            condition: and(succeededOrFailed(), eq(variables.E2E_STARTED, 'true'))
+            inputs:
+              testResultsFormat: JUnit
+              testResultsFiles: reports/junit/results.xml
+              testRunTitle: Playwright smoke - $(Build.SourceBranchName)
+              mergeTestResults: true
+              failTaskOnFailedTests: false
 
-      - task: PublishPipelineArtifact@1
-        displayName: Publish JUnit XML artifact
-        condition: and(succeededOrFailed(), eq(variables.E2E_STARTED, 'true'))
-        inputs:
-          targetPath: reports/junit
-          artifact: playwright-junit
-          publishLocation: pipeline
+          - task: PublishPipelineArtifact@1
+            displayName: Publish JUnit XML artifact
+            condition: and(succeededOrFailed(), eq(variables.E2E_STARTED, 'true'))
+            inputs:
+              targetPath: reports/junit
+              artifact: playwright-junit
+              publishLocation: pipeline
 
-      - task: PublishPipelineArtifact@1
-        displayName: Publish Playwright HTML report
-        condition: and(succeededOrFailed(), eq(variables.E2E_STARTED, 'true'))
-        inputs:
-          targetPath: reports/html
-          artifact: playwright-html-report
-          publishLocation: pipeline
+          - task: PublishPipelineArtifact@1
+            displayName: Publish Playwright HTML report
+            condition: and(succeededOrFailed(), eq(variables.E2E_STARTED, 'true'))
+            inputs:
+              targetPath: reports/html
+              artifact: playwright-html-report
+              publishLocation: pipeline
 
-      - task: PublishPipelineArtifact@1
-        displayName: Publish failure traces, screenshots, and videos
-        condition: and(failed(), eq(variables.E2E_STARTED, 'true'))
-        inputs:
-          targetPath: test-results
-          artifact: playwright-test-results-$(System.JobAttempt)
-          publishLocation: pipeline
+          - task: PublishPipelineArtifact@1
+            displayName: Publish failure traces, screenshots, and videos
+            condition: and(failed(), eq(variables.E2E_STARTED, 'true'))
+            inputs:
+              targetPath: test-results
+              artifact: playwright-test-results-$(System.JobAttempt)
+              publishLocation: pipeline
+
+          - task: PublishPipelineArtifact@1
+            displayName: Publish built site (web-dist)
+            inputs:
+              targetPath: dist
+              artifact: web-dist
+              publishLocation: pipeline
+
+  - stage: Deploy
+    displayName: Deploy to Azure Static Web Apps (production)
+    dependsOn: Test
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), ne(variables['Build.Reason'], 'PullRequest'))
+    jobs:
+      # A deployment job records each release under Pipelines > Environments, where
+      # approvals and checks (a human gate before production) can be added.
+      - deployment: deploy_production
+        displayName: Deploy production
+        environment: fastpass-production
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - template: azure-pipelines/templates/swa-deploy-steps.yml
+
+  - ${{ if eq(variables.enablePrPreview, 'true') }}:
+      - stage: Preview
+        displayName: Deploy PR preview environment
+        dependsOn: Test
+        condition: and(succeeded(), eq(variables['Build.Reason'], 'PullRequest'))
+        jobs:
+          - deployment: deploy_preview
+            displayName: Deploy PR preview
+            environment: fastpass-preview
+            strategy:
+              runOnce:
+                deploy:
+                  steps:
+                    - template: azure-pipelines/templates/swa-deploy-steps.yml
+                      parameters:
+                        deploymentEnvironment: pr$(System.PullRequest.PullRequestNumber)
