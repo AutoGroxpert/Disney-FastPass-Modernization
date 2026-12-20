@@ -45,7 +45,7 @@ pr:
 
 variables:
   - name: agentPoolName          # Self-hosted pool name. Empty = Microsoft-hosted.
-    value: ''
+    value: 'Default'
   - name: vmImage                # Microsoft-hosted image when agentPoolName is empty.
     value: 'ubuntu-latest'
   - name: playwrightWithDeps     # Install Playwright's OS dependencies (needs sudo on Linux).
