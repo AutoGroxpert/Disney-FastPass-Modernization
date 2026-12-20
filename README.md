@@ -45,6 +45,17 @@ Selectors use stable `data-testid` attributes (for example `attraction-card-<id>
 as pipeline artifacts. It runs on Microsoft-hosted `ubuntu-latest` by default. Set `agentPoolName` in the
 YAML to use a self-hosted pool, for example on a new org with no hosted parallelism.
 
+### Deploy (Azure Static Web Apps)
+
+After tests pass on `main` (not for PRs), the **Deploy** stage publishes the built `dist/` to Azure Static
+Web Apps with `AzureStaticWebApp@0` (`skip_app_build: true`; the pipeline already built the app). PR builds
+deploy to a preview environment named `pr<PR number>` (set `enablePrPreview` to `'false'` to turn this off).
+Both read the secret variable `AZURE_STATIC_WEB_APPS_API_TOKEN` (a pipeline variable, or a variable group
+linked in the YAML). SPA fallback routing lives in `public/staticwebapp.config.json`, which Vite copies into
+`dist/`.
+
+To check routing locally: `npm run build && npx @azure/static-web-apps-cli start dist`.
+
 ## Demo notes
 
 - Use **Reset Demo** to restore seeded reservations, party selection, and re-ride tokens.

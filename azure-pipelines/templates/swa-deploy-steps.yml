@@ -1,0 +1,44 @@
+# Deploys the prebuilt `web-dist` artifact (Vite `dist/` output) to Azure Static Web Apps.
+# Requires the secret variable AZURE_STATIC_WEB_APPS_API_TOKEN (pipeline variable or variable group).
+# AzureStaticWebApp@0 only runs on Linux agents.
+
+parameters:
+  - name: deploymentEnvironment
+    type: string
+    default: '' # Empty = production. Any other value = named preview environment.
+
+steps:
+  - download: current
+    artifact: web-dist
+    displayName: Download built site (web-dist)
+
+  - bash: |
+      case "$SWA_TOKEN" in
+        ""|'$('*)
+          echo "##vso[task.logissue type=error]AZURE_STATIC_WEB_APPS_API_TOKEN is not set. Add it as a secret pipeline variable or link a variable group that defines it."
+          exit 1
+          ;;
+      esac
+      echo "Deployment token is present."
+    displayName: Check deployment token
+    env:
+      SWA_TOKEN: $(AZURE_STATIC_WEB_APPS_API_TOKEN)
+
+  # With skip_app_build, app_location is the folder that already holds the built site,
+  # so the working directory points at the downloaded dist output and output_location stays empty.
+  - task: AzureStaticWebApp@0
+    name: swa
+    displayName: Deploy to Azure Static Web Apps
+    inputs:
+      workingDirectory: $(Pipeline.Workspace)/web-dist
+      app_location: '/'
+      output_location: ''
+      skip_app_build: true
+      skip_api_build: true
+      azure_static_web_apps_api_token: $(AZURE_STATIC_WEB_APPS_API_TOKEN)
+      ${{ if ne(parameters.deploymentEnvironment, '') }}:
+        deployment_environment: ${{ parameters.deploymentEnvironment }}
+
+  - bash: |
+      echo "Site URL: ${SWA_AZURESTATICWEBAPP_STATIC_WEB_APP_URL:-${AZURESTATICWEBAPP_STATIC_WEB_APP_URL:-see the Static Web App in the Azure portal}}"
+    displayName: Print site URL
