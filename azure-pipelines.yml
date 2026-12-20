@@ -15,25 +15,17 @@
 # either as a secret pipeline variable (Pipeline > Edit > Variables, "Keep this value
 # secret") or in a variable group linked below (uncomment `- group:`).
 #
-# Agent pool
-# ----------
-# By default this runs on Microsoft-hosted `ubuntu-latest`.
-# A brand-new ADO org may have zero hosted parallel jobs (the free grant has to be
-# requested from Microsoft and can take days). In that case use a self-hosted agent:
-#   1. Project settings > Agent pools > Add pool (Self-hosted), e.g. "FastPass-SelfHosted".
-#   2. Install and register an agent on a Linux/Windows/macOS machine in that pool.
-#      The machine needs outbound internet (npm registry, Node and Playwright downloads).
-#   3. Set `agentPoolName` below to the pool name. `vmImage` is then ignored.
-# AzureStaticWebApp@0 only runs on Linux agents, so the deploy stages need a Linux agent
-# (it also needs Docker on self-hosted agents).
-# On a self-hosted Linux agent, `npx playwright install --with-deps` needs sudo for
-# OS packages. If the agent can't sudo, preinstall them once with
-# `sudo npx playwright install-deps chromium` and set `playwrightWithDeps` to 'false'.
-#
-# The pool is chosen at compile time, so `agentPoolName`/`vmImage` must be edited
-# here (not overridden as queue-time UI variables).
-# ADO rejects template expressions in a pipeline-level `pool:`, so each job repeats the
-# pool conditional.
+# Agent pools
+# -----------
+# The web jobs (build/test and both deploys) always run on Microsoft-hosted `vmImage`
+# (`ubuntu-latest`). AzureStaticWebApp@0 only runs on Linux agents.
+# `legacyPoolName` names the self-hosted pool (Jay's local Windows agent) for future
+# legacy VB6/pywinauto regression jobs. Target it from such a job with:
+#   pool:
+#     name: ${{ variables.legacyPoolName }}
+# Pools are chosen at compile time, so edit these variables here (not as queue-time
+# UI variables). ADO rejects template expressions in a pipeline-level `pool:`, so each
+# job sets its own pool.
 
 trigger:
   branches:
@@ -46,10 +38,10 @@ pr:
       - main
 
 variables:
-  - name: agentPoolName          # Self-hosted pool name. Empty = Microsoft-hosted.
-    value: 'Default'
-  - name: vmImage                # Microsoft-hosted image when agentPoolName is empty.
+  - name: vmImage                # Microsoft-hosted image for the web jobs.
     value: 'ubuntu-latest'
+  - name: legacyPoolName         # Self-hosted pool for legacy (VB6/pywinauto) jobs.
+    value: 'Default'
   - name: playwrightWithDeps     # Install Playwright's OS dependencies (needs sudo on Linux).
     value: 'true'
   - name: enablePrPreview        # Deploy PR builds to an SWA preview environment.
@@ -69,10 +61,7 @@ stages:
       - job: build_and_test
         displayName: Lint, build, and Playwright smoke tests
         pool:
-          ${{ if eq(variables.agentPoolName, '') }}:
-            vmImage: ${{ variables.vmImage }}
-          ${{ else }}:
-            name: ${{ variables.agentPoolName }}
+          vmImage: ${{ variables.vmImage }}
         timeoutInMinutes: 30
         steps:
           - checkout: self
@@ -160,10 +149,7 @@ stages:
       - deployment: deploy_production
         displayName: Deploy production
         pool:
-          ${{ if eq(variables.agentPoolName, '') }}:
-            vmImage: ${{ variables.vmImage }}
-          ${{ else }}:
-            name: ${{ variables.agentPoolName }}
+          vmImage: ${{ variables.vmImage }}
         environment: fastpass-production
         strategy:
           runOnce:
@@ -180,10 +166,7 @@ stages:
           - deployment: deploy_preview
             displayName: Deploy PR preview
             pool:
-              ${{ if eq(variables.agentPoolName, '') }}:
-                vmImage: ${{ variables.vmImage }}
-              ${{ else }}:
-                name: ${{ variables.agentPoolName }}
+              vmImage: ${{ variables.vmImage }}
             environment: fastpass-preview
             strategy:
               runOnce:

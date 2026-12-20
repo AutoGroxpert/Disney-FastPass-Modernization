@@ -42,8 +42,8 @@ Selectors use stable `data-testid` attributes (for example `attraction-card-<id>
 
 `azure-pipelines.yml` runs `npm ci` → lint → build → Playwright, publishes JUnit results to the run's
 **Tests** tab, and uploads the HTML report (`playwright-html-report`) and JUnit XML (`playwright-junit`)
-as pipeline artifacts. It runs on Microsoft-hosted `ubuntu-latest` by default. Set `agentPoolName` in the
-YAML to use a self-hosted pool, for example on a new org with no hosted parallelism.
+as pipeline artifacts. The web jobs run on Microsoft-hosted `ubuntu-latest`. The `legacyPoolName`
+variable (`Default`) names the self-hosted pool reserved for future legacy-app regression jobs.
 
 ### Deploy (Azure Static Web Apps)
 
