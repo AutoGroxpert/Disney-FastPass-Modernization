@@ -40,9 +40,14 @@ export function ItineraryView({
         <p className="text-[11px] tracking-[0.2em] text-gold-400 uppercase">Day itinerary</p>
         <h2 className="font-display mt-1 text-3xl text-cream">{park.name}</h2>
         <p className="mt-2 text-sm text-mist">{park.tagline}</p>
-        <ol className="mt-6 space-y-4">
+        <ol data-testid="itinerary-list" className="mt-6 space-y-4">
           {items.map((item) => (
-            <li key={item.id} className="grid grid-cols-[72px_1fr] gap-4">
+            <li
+              key={item.id}
+              data-testid={`itinerary-item-${item.id}`}
+              data-kind={item.kind}
+              className="grid grid-cols-[72px_1fr] gap-4"
+            >
               <p className="pt-1 text-sm text-gold-300">{item.time}</p>
               <div className="rounded-2xl border border-white/5 bg-navy-950/35 px-4 py-3">
                 <p className="text-sm font-medium text-cream">{item.title}</p>
@@ -70,6 +75,7 @@ export function ItineraryView({
           </p>
           <button
             type="button"
+            data-testid="lounge-check-in"
             onClick={onCheckInLounge}
             disabled={loungeCheckedIn}
             className="btn-gold mt-4 rounded-full px-4 py-2 text-sm font-semibold"
@@ -85,7 +91,7 @@ export function ItineraryView({
           <p className="mt-3 text-sm text-cream">
             Status: {viewingReserved ? 'Section held' : 'Released'}
           </p>
-          <button type="button" onClick={onToggleViewing} className="btn-ghost mt-4 rounded-full px-4 py-2 text-sm">
+          <button type="button" data-testid="viewing-toggle" onClick={onToggleViewing} className="btn-ghost mt-4 rounded-full px-4 py-2 text-sm">
             {viewingReserved ? 'Release viewing hold' : 'Restore reserved viewing'}
           </button>
         </article>

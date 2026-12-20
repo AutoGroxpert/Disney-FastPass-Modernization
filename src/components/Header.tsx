@@ -33,6 +33,7 @@ export function Header({ parkTime, activePasses, rerideTokens, onReset }: Header
             </span>
             <button
               type="button"
+              data-testid="reset-demo"
               onClick={onReset}
               className="btn-ghost inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm"
             >
@@ -44,8 +45,8 @@ export function Header({ parkTime, activePasses, rerideTokens, onReset }: Header
 
         <div className="grid grid-cols-3 gap-2 md:gap-3">
           <SummaryChip icon={<Crown size={16} />} label="Membership" value="Platinum VIP" compactValue="Platinum" />
-          <SummaryChip icon={<Ticket size={16} />} label="Active passes" value={`${activePasses} upcoming`} compactValue={`${activePasses} passes`} />
-          <SummaryChip icon={<Timer size={16} />} label="Re-ride tokens" value={`${rerideTokens} remaining`} compactValue={`${rerideTokens} tokens`} />
+          <SummaryChip testId="active-passes" count={activePasses} icon={<Ticket size={16} />} label="Active passes" value={`${activePasses} upcoming`} compactValue={`${activePasses} passes`} />
+          <SummaryChip testId="reride-tokens" count={rerideTokens} icon={<Timer size={16} />} label="Re-ride tokens" value={`${rerideTokens} remaining`} compactValue={`${rerideTokens} tokens`} />
         </div>
       </div>
     </header>
@@ -53,18 +54,22 @@ export function Header({ parkTime, activePasses, rerideTokens, onReset }: Header
 }
 
 function SummaryChip({
+  testId,
+  count,
   icon,
   label,
   value,
   compactValue,
 }: {
+  testId?: string
+  count?: number
   icon: ReactNode
   label: string
   value: string
   compactValue: string
 }) {
   return (
-    <div className="flex items-center gap-2 rounded-2xl border border-white/5 bg-navy-950/40 px-2.5 py-2 md:gap-3 md:px-4 md:py-3">
+    <div data-testid={testId} data-count={count} className="flex items-center gap-2 rounded-2xl border border-white/5 bg-navy-950/40 px-2.5 py-2 md:gap-3 md:px-4 md:py-3">
       <span className="hidden text-gold-400 sm:inline">{icon}</span>
       <div className="min-w-0">
         <p className="hidden text-[11px] tracking-[0.18em] text-mist uppercase md:block">{label}</p>

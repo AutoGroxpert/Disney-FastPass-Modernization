@@ -234,9 +234,9 @@ export default function App() {
         </section>
 
         <nav className="hidden gap-2 md:flex">
-          <ViewTab active={view === 'attractions'} onClick={() => setView('attractions')} icon={<MapPinned size={16} />} label="Attractions" />
-          <ViewTab active={view === 'passes'} onClick={() => setView('passes')} icon={<Ticket size={16} />} label="My Passes" />
-          <ViewTab active={view === 'itinerary'} onClick={() => setView('itinerary')} icon={<CalendarDays size={16} />} label="Itinerary & Perks" />
+          <ViewTab testId="tab-attractions" active={view === 'attractions'} onClick={() => setView('attractions')} icon={<MapPinned size={16} />} label="Attractions" />
+          <ViewTab testId="tab-passes" active={view === 'passes'} onClick={() => setView('passes')} icon={<Ticket size={16} />} label="My Passes" />
+          <ViewTab testId="tab-itinerary" active={view === 'itinerary'} onClick={() => setView('itinerary')} icon={<CalendarDays size={16} />} label="Itinerary & Perks" />
         </nav>
 
         {view === 'attractions' ? (
@@ -304,9 +304,9 @@ export default function App() {
       </main>
 
       <nav className="panel fixed right-0 bottom-0 left-0 z-30 grid grid-cols-3 gap-1 border-x-0 border-b-0 p-2 md:hidden">
-        <MobileTab active={view === 'attractions'} onClick={() => setView('attractions')} label="Attractions" />
-        <MobileTab active={view === 'passes'} onClick={() => setView('passes')} label="My Passes" />
-        <MobileTab active={view === 'itinerary'} onClick={() => setView('itinerary')} label="Itinerary" />
+        <MobileTab testId="mobile-tab-attractions" active={view === 'attractions'} onClick={() => setView('attractions')} label="Attractions" />
+        <MobileTab testId="mobile-tab-passes" active={view === 'passes'} onClick={() => setView('passes')} label="My Passes" />
+        <MobileTab testId="mobile-tab-itinerary" active={view === 'itinerary'} onClick={() => setView('itinerary')} label="Itinerary" />
       </nav>
 
       {modalAttraction ? (
@@ -326,7 +326,7 @@ export default function App() {
 
       {confirmReset ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/70 p-4 backdrop-blur-sm">
-          <div className="panel w-full max-w-md rounded-3xl p-6">
+          <div data-testid="reset-dialog" className="panel w-full max-w-md rounded-3xl p-6">
             <h2 className="font-display text-3xl text-cream">Reset the demo?</h2>
             <p className="mt-2 text-sm leading-6 text-mist">
               This restores the seeded Platinum party, sample passes, and three re-ride tokens so you can present
@@ -336,7 +336,7 @@ export default function App() {
               <button type="button" onClick={() => setConfirmReset(false)} className="btn-ghost flex-1 rounded-2xl px-4 py-3 text-sm">
                 Keep current state
               </button>
-              <button type="button" onClick={handleReset} className="btn-gold flex-1 rounded-2xl px-4 py-3 text-sm font-semibold">
+              <button type="button" data-testid="reset-confirm" onClick={handleReset} className="btn-gold flex-1 rounded-2xl px-4 py-3 text-sm font-semibold">
                 Reset Demo
               </button>
             </div>
@@ -350,11 +350,13 @@ export default function App() {
 }
 
 function ViewTab({
+  testId,
   active,
   onClick,
   icon,
   label,
 }: {
+  testId: string
   active: boolean
   onClick: () => void
   icon: ReactNode
@@ -363,6 +365,8 @@ function ViewTab({
   return (
     <button
       type="button"
+      data-testid={testId}
+      aria-pressed={active}
       onClick={onClick}
       className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm ${
         active ? 'bg-gold-500 text-navy-950' : 'btn-ghost'
@@ -375,10 +379,12 @@ function ViewTab({
 }
 
 function MobileTab({
+  testId,
   active,
   onClick,
   label,
 }: {
+  testId: string
   active: boolean
   onClick: () => void
   label: string
@@ -386,6 +392,8 @@ function MobileTab({
   return (
     <button
       type="button"
+      data-testid={testId}
+      aria-pressed={active}
       onClick={onClick}
       className={`rounded-2xl px-3 py-3 text-sm ${active ? 'bg-gold-500 text-navy-950' : 'text-mist'}`}
     >

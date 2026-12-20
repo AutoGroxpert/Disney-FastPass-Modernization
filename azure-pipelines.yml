@@ -1,0 +1,117 @@
+# Disney FastPass VIP - CI for Azure DevOps Pipelines
+#
+# Stages: install -> lint -> build -> Playwright smoke tests.
+# Publishes Playwright JUnit results to the ADO "Tests" tab (qTest Pulse picks
+# results up from there) and uploads the HTML report as a pipeline artifact.
+#
+# Agent pool
+# ----------
+# By default this runs on Microsoft-hosted `ubuntu-latest`.
+# A brand-new ADO org may have zero hosted parallel jobs (the free grant has to be
+# requested from Microsoft and can take days). In that case use a self-hosted agent:
+#   1. Project settings > Agent pools > Add pool (Self-hosted), e.g. "FastPass-SelfHosted".
+#   2. Install and register an agent on a Linux/Windows/macOS machine in that pool.
+#      The machine needs outbound internet (npm registry, Node and Playwright downloads).
+#   3. Set `agentPoolName` below to the pool name. `vmImage` is then ignored.
+# On a self-hosted Linux agent, `npx playwright install --with-deps` needs sudo for
+# OS packages. If the agent can't sudo, preinstall them once with
+# `sudo npx playwright install-deps chromium` and set `playwrightWithDeps` to 'false'.
+#
+# The pool is chosen at compile time, so `agentPoolName`/`vmImage` must be edited
+# here (not overridden as queue-time UI variables).
+
+trigger:
+  branches:
+    include:
+      - main
+
+pr:
+  branches:
+    include:
+      - main
+
+variables:
+  agentPoolName: ''            # Self-hosted pool name. Empty = Microsoft-hosted.
+  vmImage: 'ubuntu-latest'     # Microsoft-hosted image when agentPoolName is empty.
+  playwrightWithDeps: 'true'   # Install Playwright's OS dependencies (needs sudo on Linux).
+  nodeVersion: '22.x'
+  CI: 'true'
+
+pool:
+  ${{ if eq(variables.agentPoolName, '') }}:
+    vmImage: ${{ variables.vmImage }}
+  ${{ else }}:
+    name: ${{ variables.agentPoolName }}
+
+jobs:
+  - job: build_and_test
+    displayName: Lint, build, and Playwright smoke tests
+    timeoutInMinutes: 30
+    steps:
+      - checkout: self
+        fetchDepth: 1
+
+      - task: NodeTool@0
+        displayName: Use Node $(nodeVersion)
+        inputs:
+          versionSpec: $(nodeVersion)
+
+      - script: npm ci
+        displayName: Install dependencies
+
+      - script: npm run lint
+        displayName: Lint (oxlint)
+
+      - script: npm run build
+        displayName: Build (tsc + vite)
+
+      - ${{ if eq(variables.playwrightWithDeps, 'true') }}:
+          - script: npx playwright install --with-deps chromium
+            displayName: Install Playwright Chromium + OS deps
+      - ${{ else }}:
+          - script: npx playwright install chromium
+            displayName: Install Playwright Chromium
+
+      # Marks that the test step started, so the publish steps below only run when
+      # there is something to publish (not when lint or build already failed).
+      # Emitted via node so it works under both bash and cmd agents.
+      - script: node -e "console.log('##vso[task.setvariable variable=E2E_STARTED]true')"
+        displayName: Mark Playwright run started
+
+      # Playwright starts the Vite dev server itself (webServer in playwright.config.ts).
+      - script: npx playwright test
+        displayName: Run Playwright smoke tests
+
+      - task: PublishTestResults@2
+        displayName: Publish JUnit test results
+        condition: and(succeededOrFailed(), eq(variables.E2E_STARTED, 'true'))
+        inputs:
+          testResultsFormat: JUnit
+          testResultsFiles: reports/junit/results.xml
+          testRunTitle: Playwright smoke - $(Build.SourceBranchName)
+          mergeTestResults: true
+          failTaskOnFailedTests: false
+
+      - task: PublishPipelineArtifact@1
+        displayName: Publish JUnit XML artifact
+        condition: and(succeededOrFailed(), eq(variables.E2E_STARTED, 'true'))
+        inputs:
+          targetPath: reports/junit
+          artifact: playwright-junit
+          publishLocation: pipeline
+
+      - task: PublishPipelineArtifact@1
+        displayName: Publish Playwright HTML report
+        condition: and(succeededOrFailed(), eq(variables.E2E_STARTED, 'true'))
+        inputs:
+          targetPath: reports/html
+          artifact: playwright-html-report
+          publishLocation: pipeline
+
+      - task: PublishPipelineArtifact@1
+        displayName: Publish failure traces, screenshots, and videos
+        condition: and(failed(), eq(variables.E2E_STARTED, 'true'))
+        inputs:
+          targetPath: test-results
+          artifact: playwright-test-results-$(System.JobAttempt)
+          publishLocation: pipeline
