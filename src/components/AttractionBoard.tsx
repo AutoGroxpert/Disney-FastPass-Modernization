@@ -71,6 +71,7 @@ export function AttractionBoard({
           <label className="relative md:col-span-1">
             <Search size={16} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-mist" />
             <input
+              data-testid="attraction-search"
               value={search}
               onChange={(event) => onSearch(event.target.value)}
               placeholder="Search attractions"
@@ -127,7 +128,11 @@ export function AttractionBoard({
                 reservation.status === 'upcoming' && reservation.attractionId === attraction.id,
             )
             return (
-              <article key={attraction.id} className="panel card-lift rounded-3xl p-5">
+              <article
+                key={attraction.id}
+                data-testid={`attraction-card-${attraction.id}`}
+                className="panel card-lift rounded-3xl p-5"
+              >
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <p className="text-[11px] tracking-[0.18em] text-gold-400 uppercase">{attraction.land}</p>
@@ -160,6 +165,7 @@ export function AttractionBoard({
 
                 <button
                   type="button"
+                  data-testid="attraction-reserve"
                   disabled={attraction.availability === 'sold-out'}
                   onClick={() => (fullyBooked ? onViewPasses() : onReserve(attraction))}
                   className="btn-gold mt-4 w-full rounded-2xl px-4 py-3 text-sm font-semibold"

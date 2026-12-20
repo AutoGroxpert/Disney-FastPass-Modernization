@@ -66,7 +66,13 @@ export function ReservationModal({
   return (
     <div className="fixed inset-0 z-40 flex justify-end bg-navy-950/70 backdrop-blur-sm">
       <button type="button" className="hidden flex-1 md:block" aria-label="Close reservation" onClick={onClose} />
-      <aside className="slide-over panel flex h-full w-full max-w-xl flex-col border-y-0 border-r-0">
+      <aside
+        data-testid="reservation-modal"
+        data-mode={existing ? 'reschedule' : 'reserve'}
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${existing ? 'Reschedule' : 'Reserve'} ${attraction.name}`}
+        className="slide-over panel flex h-full w-full max-w-xl flex-col border-y-0 border-r-0">
         <div className="flex items-start justify-between gap-3 px-5 pt-5 md:px-6 md:pt-6">
           <div>
             <p className="text-[11px] tracking-[0.2em] text-gold-400 uppercase">
@@ -139,6 +145,8 @@ export function ReservationModal({
                   <button
                     key={member.id}
                     type="button"
+                    data-testid={`modal-member-${member.id}`}
+                    aria-pressed={active}
                     onClick={() => toggleMember(member.id)}
                     className={`flex items-center justify-between rounded-2xl border px-3 py-2.5 text-left ${
                       active ? 'border-gold-500/40 bg-gold-500/10' : 'border-white/10 bg-navy-950/40'
@@ -164,14 +172,14 @@ export function ReservationModal({
           </section>
 
           {bookedMembers.length > 0 ? (
-            <Notice>
+            <Notice testId="notice-already-booked">
               Already booked for {bookedMembers.map((id) => memberById(id)?.name ?? id).join(', ')}. Remove those
               guests or manage the existing pass in My Passes.
             </Notice>
           ) : null}
 
           {conflicts.length > 0 && bookedMembers.length === 0 ? (
-            <Notice>
+            <Notice testId="notice-time-conflict">
               Time conflict for{' '}
               {conflicts
                 .map((conflict) => {
@@ -183,15 +191,21 @@ export function ReservationModal({
             </Notice>
           ) : null}
 
-          {memberIds.length === 0 ? <Notice>Select at least one party member.</Notice> : null}
+          {memberIds.length === 0 ? <Notice testId="notice-no-members">Select at least one party member.</Notice> : null}
         </div>
 
         <div className="flex gap-3 border-t border-white/5 px-5 py-4 md:px-6">
-          <button type="button" onClick={onClose} className="btn-ghost flex-1 rounded-2xl px-4 py-3 text-sm">
+          <button
+            type="button"
+            data-testid="reservation-cancel"
+            onClick={onClose}
+            className="btn-ghost flex-1 rounded-2xl px-4 py-3 text-sm"
+          >
             Cancel
           </button>
           <button
             type="button"
+            data-testid="reservation-confirm"
             disabled={!canConfirm || !selectedWindow}
             onClick={() => selectedWindow && onConfirm(selectedWindow, memberIds)}
             className="btn-gold flex-1 rounded-2xl px-4 py-3 text-sm font-semibold whitespace-nowrap"
@@ -220,6 +234,10 @@ function WindowButton({
   return (
     <button
       type="button"
+      data-testid="window-option"
+      data-window-start={window.start}
+      data-warn={warn}
+      aria-pressed={selected}
       onClick={onSelect}
       className={`rounded-2xl border px-4 py-3 text-left ${
         selected ? 'border-gold-500/50 bg-gold-500/10' : 'border-white/10 bg-navy-950/40'
@@ -231,9 +249,9 @@ function WindowButton({
   )
 }
 
-function Notice({ children }: { children: ReactNode }) {
+function Notice({ children, testId }: { children: ReactNode; testId: string }) {
   return (
-    <div className="mt-4 rounded-2xl bg-amber-400/10 px-4 py-3 text-sm text-amber-100 ring-1 ring-amber-300/20">
+    <div data-testid={testId} role="alert" className="mt-4 rounded-2xl bg-amber-400/10 px-4 py-3 text-sm text-amber-100 ring-1 ring-amber-300/20">
       {children}
     </div>
   )

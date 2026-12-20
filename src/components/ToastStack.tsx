@@ -10,6 +10,8 @@ export function ToastStack({ toasts }: ToastStackProps) {
       {toasts.map((toast) => (
         <div
           key={toast.id}
+          data-testid="toast"
+          role="status"
           className={`fade-up rounded-2xl border px-4 py-3 shadow-xl ${
             toast.tone === 'success'
               ? 'border-emerald-400/30 bg-emerald-950/90'
