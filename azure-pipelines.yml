@@ -32,6 +32,8 @@
 #
 # The pool is chosen at compile time, so `agentPoolName`/`vmImage` must be edited
 # here (not overridden as queue-time UI variables).
+# ADO rejects template expressions in a pipeline-level `pool:`, so each job repeats the
+# pool conditional.
 
 trigger:
   branches:
@@ -60,18 +62,17 @@ variables:
   # a pipeline variable. The group must exist, or the pipeline fails to start.
   # - group: fastpass-swa
 
-pool:
-  ${{ if eq(variables.agentPoolName, '') }}:
-    vmImage: ${{ variables.vmImage }}
-  ${{ else }}:
-    name: ${{ variables.agentPoolName }}
-
 stages:
   - stage: Test
     displayName: Lint, build, and test
     jobs:
       - job: build_and_test
         displayName: Lint, build, and Playwright smoke tests
+        pool:
+          ${{ if eq(variables.agentPoolName, '') }}:
+            vmImage: ${{ variables.vmImage }}
+          ${{ else }}:
+            name: ${{ variables.agentPoolName }}
         timeoutInMinutes: 30
         steps:
           - checkout: self
@@ -158,6 +159,11 @@ stages:
       # approvals and checks (a human gate before production) can be added.
       - deployment: deploy_production
         displayName: Deploy production
+        pool:
+          ${{ if eq(variables.agentPoolName, '') }}:
+            vmImage: ${{ variables.vmImage }}
+          ${{ else }}:
+            name: ${{ variables.agentPoolName }}
         environment: fastpass-production
         strategy:
           runOnce:
@@ -173,6 +179,11 @@ stages:
         jobs:
           - deployment: deploy_preview
             displayName: Deploy PR preview
+            pool:
+              ${{ if eq(variables.agentPoolName, '') }}:
+                vmImage: ${{ variables.vmImage }}
+              ${{ else }}:
+                name: ${{ variables.agentPoolName }}
             environment: fastpass-preview
             strategy:
               runOnce:
