@@ -29,9 +29,3 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
-
-# Legacy pywinauto suite
-/legacy-tests/reports/
-/legacy-tests/screenshots/
-__pycache__/
-.pytest_cache/

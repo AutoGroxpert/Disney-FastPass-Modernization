@@ -214,8 +214,8 @@ stages:
               failTaskOnFailedTests: false
 
           - powershell: |
-              if (Test-Path legacy-tests/screenshots/*) { Write-Host "##vso[task.setvariable variable=LEGACY_SCREENSHOTS]true" }
-              else { Write-Host "No screenshots in legacy-tests/screenshots." }
+              if (Test-Path legacy-tests/reports/screenshots/*) { Write-Host "##vso[task.setvariable variable=LEGACY_SCREENSHOTS]true" }
+              else { Write-Host "No screenshots in legacy-tests/reports/screenshots." }
             displayName: Check for screenshots
             condition: and(succeededOrFailed(), eq(variables.LEGACY_STARTED, 'true'))
 
@@ -223,7 +223,7 @@ stages:
             displayName: Publish legacy screenshots
             condition: and(succeededOrFailed(), eq(variables.LEGACY_SCREENSHOTS, 'true'))
             inputs:
-              targetPath: legacy-tests/screenshots
+              targetPath: legacy-tests/reports/screenshots
               artifact: legacy-screenshots-$(System.JobAttempt)
               publishLocation: pipeline
 
