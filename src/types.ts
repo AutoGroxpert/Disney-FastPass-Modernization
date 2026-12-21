@@ -58,6 +58,15 @@ export interface Reservation {
 
 export type ParkFlagMap = Record<ParkId, boolean>
 
+export type AccessibilityNeed = 'mobility' | 'height' | 'sensory' | 'dietary'
+
+export interface GuestNote {
+  text: string
+  needs: AccessibilityNeed[]
+}
+
+export type GuestNoteMap = Record<string, GuestNote>
+
 export interface DemoState {
   version: 1
   selectedParkId: ParkId
@@ -66,6 +75,7 @@ export interface DemoState {
   rerideTokens: number
   loungeCheckedIn: ParkFlagMap
   viewingReserved: ParkFlagMap
+  guestNotes: GuestNoteMap
   clockAnchorReal: number
   clockAnchorDemo: number
 }

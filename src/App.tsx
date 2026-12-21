@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { CalendarDays, MapPinned, Ticket } from 'lucide-react'
 import { AttractionBoard } from './components/AttractionBoard'
+import { GuestNotesDialog } from './components/GuestNotesDialog'
 import { Header } from './components/Header'
 import { ItineraryView } from './components/ItineraryView'
 import { ParkSwitcher } from './components/ParkSwitcher'
@@ -8,8 +9,9 @@ import { PartySelector } from './components/PartySelector'
 import { PassWallet } from './components/PassWallet'
 import { ReservationModal } from './components/ReservationModal'
 import { ToastStack } from './components/ToastStack'
-import { ATTRACTIONS, attractionById, parkById } from './data/catalog'
+import { ATTRACTIONS, attractionById, memberById, parkById } from './data/catalog'
 import { currentDemoTime } from './lib/clock'
+import { hasGuestNote } from './lib/guestNotes'
 import { createReservationId, nextOpenRerideWindow, upcomingReservations } from './lib/schedule'
 import { loadDemoState, resetDemoState, saveDemoState } from './lib/storage'
 import type {
@@ -17,6 +19,7 @@ import type {
   Attraction,
   AvailabilityFilter,
   DemoState,
+  GuestNote,
   Reservation,
   TimeWindow,
   ToastMessage,
@@ -37,6 +40,7 @@ export default function App() {
   const [scanningId, setScanningId] = useState<string | null>(null)
   const [toasts, setToasts] = useState<ToastMessage[]>([])
   const [confirmReset, setConfirmReset] = useState(false)
+  const [notesMemberId, setNotesMemberId] = useState<string | null>(null)
 
   const parkTime = useMemo(
     () => currentDemoTime(state.clockAnchorReal, state.clockAnchorDemo, nowTick),
@@ -88,6 +92,20 @@ export default function App() {
           : [...current.selectedMemberIds, memberId],
       }
     })
+  }
+
+  function saveGuestNote(memberId: string, note: GuestNote) {
+    const name = memberById(memberId)?.name ?? memberId
+    const keep = hasGuestNote(note)
+    updateState((current) => {
+      const guestNotes = { ...current.guestNotes }
+      if (keep) guestNotes[memberId] = note
+      else delete guestNotes[memberId]
+      return { ...current, guestNotes }
+    })
+    setNotesMemberId(null)
+    if (keep) pushToast('Guest notes saved', `The concierge will see ${name}’s notes when booking.`, 'success')
+    else pushToast('Guest notes cleared', `${name} no longer has guest notes.`, 'warn')
   }
 
   function confirmReservation(window: TimeWindow, memberIds: string[]) {
@@ -199,9 +217,11 @@ export default function App() {
     setRescheduleTarget(null)
     setExpandedPassId('seed-space')
     setConfirmReset(false)
+    setNotesMemberId(null)
     pushToast('Demo reset', 'Seeded reservations, party, and tokens are restored.')
   }
 
+  const notesMember = notesMemberId ? memberById(notesMemberId) : undefined
   const modalAttraction = reserveTarget ?? (rescheduleTarget ? attractionById(rescheduleTarget.attractionId) ?? null : null)
 
   return (
@@ -229,7 +249,12 @@ export default function App() {
                 setSearch('')
               }}
             />
-            <PartySelector selectedMemberIds={state.selectedMemberIds} onToggle={toggleMember} />
+            <PartySelector
+              selectedMemberIds={state.selectedMemberIds}
+              guestNotes={state.guestNotes}
+              onToggle={toggleMember}
+              onEditNotes={setNotesMemberId}
+            />
           </div>
         </section>
 
@@ -315,12 +340,23 @@ export default function App() {
           parkTime={parkTime}
           reservations={state.reservations}
           defaultMemberIds={state.selectedMemberIds}
+          guestNotes={state.guestNotes}
           existing={rescheduleTarget ?? undefined}
           onClose={() => {
             setReserveTarget(null)
             setRescheduleTarget(null)
           }}
           onConfirm={confirmReservation}
+        />
+      ) : null}
+
+      {notesMember ? (
+        <GuestNotesDialog
+          key={notesMember.id}
+          member={notesMember}
+          note={state.guestNotes[notesMember.id]}
+          onClose={() => setNotesMemberId(null)}
+          onSave={(note) => saveGuestNote(notesMember.id, note)}
         />
       ) : null}
 

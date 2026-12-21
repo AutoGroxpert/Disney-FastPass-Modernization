@@ -2,19 +2,21 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { PARTY, attractionById, memberById } from '../data/catalog'
 import { formatWindow } from '../lib/clock'
+import { hasGuestNote, needLabel } from '../lib/guestNotes'
 import {
   alreadyBookedMembers,
   findMemberConflicts,
   firstOpenWindow,
   generateWindows,
 } from '../lib/schedule'
-import type { Attraction, Reservation, TimeWindow } from '../types'
+import type { Attraction, GuestNoteMap, Reservation, TimeWindow } from '../types'
 
 interface ReservationModalProps {
   attraction: Attraction
   parkTime: Date
   reservations: Reservation[]
   defaultMemberIds: string[]
+  guestNotes: GuestNoteMap
   existing?: Reservation
   onClose: () => void
   onConfirm: (window: TimeWindow, memberIds: string[]) => void
@@ -25,6 +27,7 @@ export function ReservationModal({
   parkTime,
   reservations,
   defaultMemberIds,
+  guestNotes,
   existing,
   onClose,
   onConfirm,
@@ -141,6 +144,7 @@ export function ReservationModal({
             <div className="mt-3 grid gap-2">
               {PARTY.map((member) => {
                 const active = memberIds.includes(member.id)
+                const note = guestNotes[member.id]
                 return (
                   <button
                     key={member.id}
@@ -162,6 +166,26 @@ export function ReservationModal({
                       <span>
                         <span className="block text-sm text-cream">{member.name}</span>
                         <span className="block text-xs text-mist">{member.role}</span>
+                        {active && hasGuestNote(note) ? (
+                          <span data-testid={`modal-member-notes-${member.id}`} className="mt-1.5 block">
+                            {note.text ? (
+                              <span className="block text-xs text-sky-200">“{note.text}”</span>
+                            ) : null}
+                            {note.needs.length ? (
+                              <span className="mt-1 flex flex-wrap gap-1">
+                                {note.needs.map((need) => (
+                                  <span
+                                    key={need}
+                                    data-testid={`modal-member-need-${member.id}-${need}`}
+                                    className="rounded-full bg-sky-400/15 px-2 py-0.5 text-[10px] text-sky-200 ring-1 ring-sky-300/25"
+                                  >
+                                    {needLabel(need)}
+                                  </span>
+                                ))}
+                              </span>
+                            ) : null}
+                          </span>
+                        ) : null}
                       </span>
                     </span>
                     <span className="text-xs text-gold-300">{active ? 'Included' : 'Add'}</span>

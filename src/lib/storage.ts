@@ -1,6 +1,7 @@
 import { PARTY } from '../data/catalog'
 import type { DemoState, ParkFlagMap, ParkId, Reservation } from '../types'
 import { atTodayTime, demoAnchorFor } from './clock'
+import { normalizeGuestNotes } from './guestNotes'
 
 const STORAGE_KEY = 'disney-fastpass-vip-demo-v1'
 
@@ -77,6 +78,7 @@ export function createSeedState(realNow = new Date()): DemoState {
     rerideTokens: 3,
     loungeCheckedIn: parkFlags(false),
     viewingReserved: parkFlags(true),
+    guestNotes: {},
     clockAnchorReal: realNow.getTime(),
     clockAnchorDemo: demoNow.getTime(),
   }
@@ -105,6 +107,7 @@ export function loadDemoState(): DemoState {
       ...parsed,
       loungeCheckedIn: normalizeParkFlags(parsed.loungeCheckedIn, false),
       viewingReserved: normalizeParkFlags(parsed.viewingReserved, true),
+      guestNotes: normalizeGuestNotes(parsed.guestNotes),
     }
   } catch {
     return createSeedState()
