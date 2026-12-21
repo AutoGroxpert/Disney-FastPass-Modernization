@@ -8,6 +8,9 @@
 #             Runs only after Test passes, on `main`, and never for pull requests.
 #   Preview - PR builds only (when enablePrPreview is 'true'): deploys `web-dist` to a
 #             named SWA preview environment `pr<PR number>`.
+#   Legacy  - pywinauto regression suite (legacy-tests/) against the legacy VIP Database
+#             desktop app, on Jay's interactive Windows agent. Runs in parallel with Test
+#             on every run and does not gate Deploy.
 #
 # Deployment token
 # ----------------
@@ -19,10 +22,9 @@
 # -----------
 # The web jobs (build/test and both deploys) always run on Microsoft-hosted `vmImage`
 # (`ubuntu-latest`). AzureStaticWebApp@0 only runs on Linux agents.
-# `legacyPoolName` names the self-hosted pool (Jay's local Windows agent) for future
-# legacy VB6/pywinauto regression jobs. Target it from such a job with:
-#   pool:
-#     name: ${{ variables.legacyPoolName }}
+# The Legacy stage runs on the self-hosted `legacyPoolName` pool and demands the agent
+# named `legacyAgentName` (Jay's agent on RXLAPTOP120). pywinauto drives a real desktop,
+# so that agent must run interactively (not as a service) with the session unlocked.
 # Pools are chosen at compile time, so edit these variables here (not as queue-time
 # UI variables). ADO rejects template expressions in a pipeline-level `pool:`, so each
 # job sets its own pool.
@@ -42,6 +44,10 @@ variables:
     value: 'ubuntu-latest'
   - name: legacyPoolName         # Self-hosted pool for legacy (VB6/pywinauto) jobs.
     value: 'Default'
+  - name: legacyAgentName        # Interactive Windows agent that runs the legacy suite.
+    value: 'LOCAL'
+  - name: VIP_EXE_PATH           # Legacy VIP Database executable on that agent.
+    value: 'C:\Users\jbranham\Desktop\VipV3.exe'
   - name: playwrightWithDeps     # Install Playwright's OS dependencies (needs sudo on Linux).
     value: 'true'
   - name: enablePrPreview        # Deploy PR builds to an SWA preview environment.
@@ -137,6 +143,88 @@ stages:
             inputs:
               targetPath: dist
               artifact: web-dist
+              publishLocation: pipeline
+
+  - stage: Legacy
+    displayName: Legacy VIP Database tests (pywinauto)
+    dependsOn: []
+    jobs:
+      - job: legacy_pywinauto
+        displayName: pywinauto regression suite
+        pool:
+          name: ${{ variables.legacyPoolName }}
+          demands:
+            - Agent.Name -equals ${{ variables.legacyAgentName }}
+        timeoutInMinutes: 20
+        steps:
+          - checkout: self
+            fetchDepth: 1
+            clean: true
+
+          - powershell: |
+              # Windows PowerShell turns redirected native stderr into errors; don't stop on them.
+              $ErrorActionPreference = 'Continue'
+              $candidates = @(
+                @{ Exe = 'py'; Args = @('-3') },
+                @{ Exe = 'python'; Args = @() }
+              )
+              if ($env:PYTHONPATH) { $candidates += @{ Exe = (Join-Path $env:PYTHONPATH 'python.exe'); Args = @() } }
+              foreach ($c in $candidates) {
+                $label = (@($c.Exe) + $c.Args) -join ' '
+                if (-not (Get-Command $c.Exe -ErrorAction SilentlyContinue)) { Write-Host "Not found: $label"; continue }
+                $pyArgs = $c.Args
+                $path = & $c.Exe @pyArgs -c "import sys; print(sys.executable)" 2>$null
+                if ($LASTEXITCODE -eq 0 -and $path) {
+                  & $path --version
+                  Write-Host "Using $path (via '$label')"
+                  Write-Host "##vso[task.setvariable variable=LEGACY_PYTHON]$path"
+                  exit 0
+                }
+              }
+              Write-Host "##vso[task.logissue type=error]No Python 3 found (tried py -3, python, and PYTHONPATH\python.exe)."
+              exit 1
+            displayName: Find Python (py -3, then python)
+
+          - powershell: |
+              & "$(LEGACY_PYTHON)" -m pip install --user --disable-pip-version-check --no-warn-script-location -r requirements.txt
+              exit $LASTEXITCODE
+            displayName: Install legacy test requirements
+            workingDirectory: legacy-tests
+
+          - powershell: |
+              if (-not (Test-Path -LiteralPath $env:VIP_EXE_PATH)) {
+                Write-Host "##vso[task.logissue type=error]VIP_EXE_PATH not found on this agent: $env:VIP_EXE_PATH"
+                exit 1
+              }
+              Write-Host "##vso[task.setvariable variable=LEGACY_STARTED]true"
+              & "$(LEGACY_PYTHON)" -m pytest --junitxml=reports/junit-legacy.xml
+              exit $LASTEXITCODE
+            displayName: Run pywinauto suite
+            workingDirectory: legacy-tests
+            env:
+              VIP_EXE_PATH: $(VIP_EXE_PATH)
+
+          - task: PublishTestResults@2
+            displayName: Publish legacy JUnit results
+            condition: and(succeededOrFailed(), eq(variables.LEGACY_STARTED, 'true'))
+            inputs:
+              testResultsFormat: JUnit
+              testResultsFiles: legacy-tests/reports/junit-legacy.xml
+              testRunTitle: Legacy VB6 VIP Database (pywinauto)
+              failTaskOnFailedTests: false
+
+          - powershell: |
+              if (Test-Path legacy-tests/screenshots/*) { Write-Host "##vso[task.setvariable variable=LEGACY_SCREENSHOTS]true" }
+              else { Write-Host "No screenshots in legacy-tests/screenshots." }
+            displayName: Check for screenshots
+            condition: and(succeededOrFailed(), eq(variables.LEGACY_STARTED, 'true'))
+
+          - task: PublishPipelineArtifact@1
+            displayName: Publish legacy screenshots
+            condition: and(succeededOrFailed(), eq(variables.LEGACY_SCREENSHOTS, 'true'))
+            inputs:
+              targetPath: legacy-tests/screenshots
+              artifact: legacy-screenshots-$(System.JobAttempt)
               publishLocation: pipeline
 
   - stage: Deploy
