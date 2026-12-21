@@ -18,6 +18,14 @@
 # either as a secret pipeline variable (Pipeline > Edit > Variables, "Keep this value
 # secret") or in a variable group linked below (uncomment `- group:`).
 #
+# qTest
+# -----
+# After each test run, scripts/qtest_publish.py posts the JUnit results to qTest
+# (auto-test-logs) under test cycle QTEST_TEST_CYCLE_ID, matching test cases on their
+# Automation Content ("<classname>#<name>"). It reads the secret pipeline variable
+# QTEST_API_TOKEN and skips with a notice when it isn't defined. The publish steps use
+# continueOnError, so a qTest outage never fails the build.
+#
 # Agent pools
 # -----------
 # The web jobs (build/test and both deploys) always run on Microsoft-hosted `vmImage`
@@ -56,6 +64,18 @@ variables:
     value: '22.x'
   - name: CI
     value: 'true'
+  # qTest Manager (results posted by scripts/qtest_publish.py). QTEST_API_TOKEN is a secret
+  # pipeline variable; without it the publish steps log a notice and skip.
+  - name: QTEST_URL
+    value: 'https://sademo.qtestnet.com'
+  - name: QTEST_PROJECT_ID
+    value: '158502'
+  - name: QTEST_TEST_CYCLE_ID     # "Azure Pipelines CI (automated)" (CL-1) under release Sprint 1.
+    value: '8801320'
+  - name: qtestWebModule          # qTest module (and sub-cycle) for the Playwright test cases.
+    value: 'Playwright FastPass VIP Portal (web smoke)'
+  - name: qtestLegacyModule       # qTest module (and sub-cycle) for the legacy test cases.
+    value: 'Legacy VB6 VIP Database (pywinauto)'
   # Uncomment to read AZURE_STATIC_WEB_APPS_API_TOKEN from a variable group instead of
   # a pipeline variable. The group must exist, or the pipeline fails to start.
   # - group: fastpass-swa
@@ -73,10 +93,11 @@ stages:
           - checkout: self
             fetchDepth: 1
 
-          - task: NodeTool@0
+          # UseNode@1 replaces the deprecated NodeTool@0, whose task runner is the unsupported Node 20.
+          - task: UseNode@1
             displayName: Use Node $(nodeVersion)
             inputs:
-              versionSpec: $(nodeVersion)
+              version: $(nodeVersion)
 
           - script: npm ci
             displayName: Install dependencies
@@ -113,6 +134,18 @@ stages:
               testRunTitle: Playwright smoke - $(Build.SourceBranchName)
               mergeTestResults: true
               failTaskOnFailedTests: false
+
+          - script: >-
+              python3 scripts/qtest_publish.py
+              --junit reports/junit/results.xml
+              --test-cycle "$(QTEST_TEST_CYCLE_ID)"
+              --module "$(qtestWebModule)"
+              --build-url "$(System.CollectionUri)$(System.TeamProject)/_build/results?buildId=$(Build.BuildId)"
+            displayName: Publish Playwright results to qTest
+            condition: and(always(), eq(variables.E2E_STARTED, 'true'))
+            continueOnError: true
+            env:
+              QTEST_API_TOKEN: $(QTEST_API_TOKEN)
 
           - task: PublishPipelineArtifact@1
             displayName: Publish JUnit XML artifact
@@ -212,6 +245,19 @@ stages:
               testResultsFiles: legacy-tests/reports/junit-legacy.xml
               testRunTitle: Legacy VB6 VIP Database (pywinauto)
               failTaskOnFailedTests: false
+
+          - powershell: |
+              & "$(LEGACY_PYTHON)" scripts/qtest_publish.py `
+                --junit legacy-tests/reports/junit-legacy.xml `
+                --test-cycle "$(QTEST_TEST_CYCLE_ID)" `
+                --module "$(qtestLegacyModule)" `
+                --build-url "$(System.CollectionUri)$(System.TeamProject)/_build/results?buildId=$(Build.BuildId)"
+              exit $LASTEXITCODE
+            displayName: Publish legacy results to qTest
+            condition: and(always(), eq(variables.LEGACY_STARTED, 'true'))
+            continueOnError: true
+            env:
+              QTEST_API_TOKEN: $(QTEST_API_TOKEN)
 
           - powershell: |
               if (Test-Path legacy-tests/reports/screenshots/*) { Write-Host "##vso[task.setvariable variable=LEGACY_SCREENSHOTS]true" }

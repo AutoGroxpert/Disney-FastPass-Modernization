@@ -47,6 +47,24 @@ variable (`Default`) names the self-hosted pool for the **Legacy** stage. That s
 in [`legacy-tests/`](legacy-tests/README.md) against the legacy VIP Database desktop app on Jay's interactive
 Windows agent, in parallel with the web tests, and doesn't gate deploy.
 
+### qTest results
+
+After the Playwright and legacy test runs, the pipeline calls [`scripts/qtest_publish.py`](scripts/qtest_publish.py),
+which turns a JUnit file into qTest automated test logs (`POST /api/v3/projects/{id}/auto-test-logs`). qTest
+matches each result to a test case by its **Automation Content** field, `<classname>#<name>` (for example
+`smoke.spec.ts#FastPass VIP smoke › book a VIP pass @smoke`), and creates a test case under `--module` when
+none matches. Runs land in test cycle `QTEST_TEST_CYCLE_ID` (CL-1, "Azure Pipelines CI (automated)"), in one
+sub-cycle per module. The script needs the secret pipeline variable `QTEST_API_TOKEN` and skips cleanly
+without it; `QTEST_URL` and `QTEST_PROJECT_ID` are set in the YAML. To try it locally:
+
+```bash
+QTEST_URL=https://sademo.qtestnet.com QTEST_PROJECT_ID=158502 QTEST_API_TOKEN=... \
+  python3 scripts/qtest_publish.py --junit reports/junit/results.xml --test-cycle 8801320 \
+  --module "Playwright FastPass VIP Portal (web smoke)"
+```
+
+Add `--dry-run` to print the payload without posting it.
+
 ### Deploy (Azure Static Web Apps)
 
 After tests pass on `main` (not for PRs), the **Deploy** stage publishes the built `dist/` to Azure Static
